@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>메모</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
+  button { font-family: inherit; cursor: pointer; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 110px; }
+
+  header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 16px; }
+  h1 { margin: 0; color: #38bdf8; font-size: 28px; font-weight: 800; }
+  #count { color: #64748b; font-size: 14px; }
+
+  .search { position: relative; margin-bottom: 18px; }
+  .search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); }
+  #q { width: 100%; padding: 13px 14px 13px 42px; border-radius: 10px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; font-size: 16px; outline: none; }
+  #q:focus { border-color: #38bdf8; }
+  #q::placeholder { color: #64748b; }
+
+  .label { color: #64748b; font-size: 13px; font-weight: 700; margin: 18px 4px 8px; }
+  .list { display: grid; gap: 10px; }
+  .card { position: relative; background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 15px 16px; cursor: pointer; transition: border-color .15s, transform .1s; }
+  .card:hover { border-color: #38bdf8; }
+  .card:active { transform: scale(.99); }
+  .card .t { font-size: 16px; font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 22px; }
+  .card .p { margin-top: 5px; font-size: 14px; color: #94a3b8; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
+  .card .d { margin-top: 8px; font-size: 12px; color: #64748b; }
+  .card .pin { position: absolute; top: 15px; right: 14px; }
+  mark { background: rgba(56,189,248,.25); color: #7dd3fc; border-radius: 3px; }
+
+  .empty { text-align: center; color: #64748b; padding: 70px 0; font-size: 15px; line-height: 1.7; }
+
+  .fab { position: fixed; right: max(20px, calc(50% - 300px)); bottom: calc(24px + env(safe-area-inset-bottom)); width: 58px; height: 58px; border-radius: 18px; border: none; background: #38bdf8; box-shadow: 0 10px 25px rgba(56,189,248,.3); display: grid; place-items: center; }
+  .fab:active { transform: scale(.95); }
+
+  /* 편집 화면 */
+  #editor { position: fixed; inset: 0; background: #0f172a; display: none; flex-direction: column; z-index: 20; }
+  #editor.on { display: flex; }
+  .bar { display: flex; align-items: center; gap: 4px; padding: 10px 8px; padding-top: calc(10px + env(safe-area-inset-top)); border-bottom: 1px solid #1e293b; max-width: 640px; width: 100%; margin: 0 auto; }
+  .icon { width: 42px; height: 42px; border: none; background: transparent; border-radius: 10px; display: grid; place-items: center; }
+  .icon:hover, .icon:active { background: #1e293b; }
+  .icon.on svg path { fill: #38bdf8; }
+  #status { flex: 1; text-align: center; color: #64748b; font-size: 13px; }
+  #status.bad { color: #fca5a5; }
+  #text { flex: 1; width: 100%; max-width: 640px; margin: 0 auto; display: block; border: none; outline: none; resize: none; background: transparent; color: #e2e8f0; font-size: 17px; line-height: 1.7; padding: 18px 18px calc(30px + env(safe-area-inset-bottom)); font-family: inherit; }
+  #text::placeholder { color: #475569; }
+  .meta { max-width: 640px; width: 100%; margin: 0 auto; padding: 10px 18px 0; color: #64748b; font-size: 12px; }
+
+  /* 삭제 확인 */
+  #ask { position: fixed; inset: 0; background: rgba(2,6,23,.7); display: none; align-items: center; justify-content: center; z-index: 30; padding: 20px; }
+  #ask.on { display: flex; }
+  .box { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 22px 20px 16px; width: 100%; max-width: 320px; }
+  .box p { margin: 0 0 18px; font-size: 16px; text-align: center; }
+  .box .btns { display: flex; gap: 8px; }
+  .box button { flex: 1; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 700; border: 1px solid #334155; background: transparent; color: #cbd5e1; }
+  .box .danger { background: #ef4444; border-color: #ef4444; color: #fff; }
+
+  /* 알림 */
+  #toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(10px); opacity: 0; pointer-events: none; background: #1e293b; color: #38bdf8; border: 1px solid #334155; border-radius: 999px; padding: 9px 16px; font-size: 14px; transition: .2s; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; z-index: 40; }
+  #toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.bad { color: #fca5a5; border-color: #7f1d1d; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>메모</h1><span id="count"></span></header>
+  <div class="search">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="메모 검색" autocomplete="off">
+  </div>
+  <div id="list"><div class="empty">불러오는 중…</div></div>
+</div>
+
+<button class="fab" id="add" aria-label="새 메모">
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+</button>
+
+<div id="editor">
+  <div class="bar">
+    <button class="icon" id="back" aria-label="뒤로">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div id="status"></div>
+    <button class="icon" id="pinBtn" aria-label="고정">
+      <svg width="20" height="20" viewBox="0 0 24 24"><path d="M14.5 2.5l7 7-2.2.7-3.6 3.6.6 4.9-1.8 1.8-4.2-4.2L4 22.6 2.6 21.2l6.3-6.3-4.2-4.2 1.8-1.8 4.9.6 3.6-3.6z" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    </button>
+    <button class="icon" id="delBtn" aria-label="삭제">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+    </button>
+  </div>
+  <div class="meta" id="meta"></div>
+  <textarea id="text" placeholder="여기에 메모를 쓰세요.&#10;첫 줄이 제목이 돼요."></textarea>
+</div>
+
+<div id="ask"><div class="box"><p>이 메모를 지울까요?</p><div class="btns"><button id="no">취소</button><button class="danger" id="yes">지우기</button></div></div></div>
+<div id="toast"></div>
+
+<script>
+// ▼ Cloudflare Worker 주소 (만든 Worker 주소로 바꾸세요)
+const WORKER = "https://memo.gim135587.workers.dev";
+
+const $ = (id) => document.getElementById(id);
+const CACHE = "memo-cache";
+let memos = [];
+let cur = null;          // 지금 편집 중인 메모
+let saveTimer = null;
+let saving = Promise.resolve();
+
+const PIN_SVG = '<svg class="pin" width="14" height="14" viewBox="0 0 24 24"><path d="M14.5 2.5l7 7-2.2.7-3.6 3.6.6 4.9-1.8 1.8-4.2-4.2L4 22.6 2.6 21.2l6.3-6.3-4.2-4.2 1.8-1.8 4.9.6 3.6-3.6z" fill="#38bdf8"/></svg>';
+
+function toast(msg, bad) {
+  const t = $("toast");
+  t.textContent = msg; t.className = "on" + (bad ? " bad" : "");
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = ""), bad ? 3000 : 1500);
+}
+
+async function api(method, path, body) {
+  const r = await fetch(WORKER + path, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+function saveCache() { try { localStorage.setItem(CACHE, JSON.stringify(memos)); } catch (e) {} }
+
+function esc(s) { return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function hl(s, q) {
+  s = esc(s);
+  if (!q) return s;
+  const re = new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+  return s.replace(re, (m) => "<mark>" + m + "</mark>");
+}
+function split(content) {
+  const lines = content.split("\n");
+  const i = lines.findIndex((l) => l.trim());
+  if (i < 0) return { title: "빈 메모", body: "" };
+  return { title: lines[i].trim(), body: lines.slice(i + 1).join(" ").replace(/\s+/g, " ").trim() };
+}
+function when(iso) {
+  const d = new Date(iso), now = new Date();
+  const diff = (now - d) / 1000;
+  if (diff < 60) return "방금";
+  if (diff < 3600) return Math.floor(diff / 60) + "분 전";
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return "어제";
+  return d.toLocaleDateString("ko-KR", d.getFullYear() === now.getFullYear() ? { month: "long", day: "numeric" } : { year: "numeric", month: "long", day: "numeric" });
+}
+function sortMemos() {
+  memos.sort((a, b) => (b.pinned - a.pinned) || (b.updated_at > a.updated_at ? 1 : -1));
+}
+
+function render() {
+  sortMemos();
+  const q = $("q").value.trim();
+  const shown = q ? memos.filter((m) => m.content.toLowerCase().includes(q.toLowerCase())) : memos;
+  $("count").textContent = memos.length ? memos.length + "개" : "";
+  const list = $("list");
+  if (!memos.length) { list.innerHTML = '<div class="empty">아직 메모가 없어요.<br>오른쪽 아래 + 를 눌러 써 보세요.</div>'; return; }
+  if (!shown.length) { list.innerHTML = '<div class="empty">"' + esc(q) + '" 메모가 없어요.</div>'; return; }
+
+  const card = (m) => {
+    const { title, body } = split(m.content);
+    return '<div class="card" data-id="' + m.id + '">' + (m.pinned ? PIN_SVG : "") +
+      '<div class="t">' + hl(title, q) + '</div>' +
+      (body ? '<div class="p">' + hl(body, q) + '</div>' : "") +
+      '<div class="d">' + when(m.updated_at) + '</div></div>';
+  };
+  const pinned = shown.filter((m) => m.pinned), rest = shown.filter((m) => !m.pinned);
+  let html = "";
+  if (pinned.length) html += '<div class="label">고정됨</div><div class="list">' + pinned.map(card).join("") + "</div>";
+  if (rest.length) html += (pinned.length ? '<div class="label">메모</div>' : "") + '<div class="list">' + rest.map(card).join("") + "</div>";
+  list.innerHTML = html;
+}
+
+// ── 편집 화면 ──
+function setStatus(t, bad) { $("status").textContent = t; $("status").className = bad ? "bad" : ""; }
+function setMeta() {
+  if (!cur) return;
+  $("meta").textContent = cur.isNew ? "새 메모" : new Date(cur.updated_at).toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" });
+  $("pinBtn").classList.toggle("on", !!cur.pinned);
+}
+
+function openEditor(m) {
+  cur = m;
+  $("text").value = m.content;
+  setStatus(""); setMeta();
+  $("editor").classList.add("on");
+  history.pushState({ editor: true }, "");
+  if (m.isNew) $("text").focus();
+}
+
+async function closeEditor(fromPop) {
+  if (!cur) return;
+  clearTimeout(saveTimer);
+  const m = cur;
+  $("editor").classList.remove("on");
+  cur = null;
+  if (!fromPop && history.state && history.state.editor) history.back();
+  await saving;
+  if (!m.content.trim()) {
+    // 빈 메모는 지워요
+    memos = memos.filter((x) => x.id !== m.id); saveCache(); render();
+    if (!m.isNew) api("DELETE", "/memos/" + m.id).catch(() => {});
+    return;
+  }
+  if (m.dirty) await save(m);
+  render();
+}
+
+function save(m) {
+  saving = saving.then(async () => {
+    if (!m.content.trim() || !m.dirty) return;
+    m.dirty = false;
+    if (cur === m) setStatus("저장 중…");
+    try {
+      const r = m.isNew
+        ? await api("POST", "/memos", { id: m.id, content: m.content })
+        : await api("PUT", "/memos/" + m.id, { content: m.content });
+      m.isNew = false;
+      m.updated_at = r.updated_at; m.created_at = r.created_at;
+      if (m.pinned && !r.pinned) await api("PUT", "/memos/" + m.id, { pinned: true });
+      if (!memos.includes(m)) memos.push(m);
+      saveCache();
+      if (cur === m) { setStatus("저장됨 ✓"); setMeta(); }
+    } catch (e) {
+      m.dirty = true;
+      if (!memos.includes(m)) memos.push(m);
+      saveCache();
+      if (cur === m) setStatus("저장 실패 — 인터넷을 확인하세요", true);
+      else toast("저장 실패 — 인터넷을 확인하세요", true);
+    }
+  });
+  return saving;
+}
+
+$("text").addEventListener("input", () => {
+  cur.content = $("text").value;
+  cur.dirty = true;
+  setStatus("");
+  clearTimeout(saveTimer);
+  const m = cur;
+  saveTimer = setTimeout(() => save(m), 700);
+});
+
+$("add").onclick = () => {
+  const id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  const now = new Date().toISOString();
+  openEditor({ id, content: "", pinned: false, created_at: now, updated_at: now, isNew: true });
+};
+$("back").onclick = () => closeEditor(false);
+window.addEventListener("popstate", () => { if (cur) closeEditor(true); });
+
+$("pinBtn").onclick = async () => {
+  const m = cur;
+  m.pinned = !m.pinned; setMeta();
+  toast(m.pinned ? "맨 위에 고정했어요" : "고정을 풀었어요");
+  if (m.isNew) return; // 처음 저장할 때 같이 저장돼요
+  try { await api("PUT", "/memos/" + m.id, { pinned: m.pinned }); saveCache(); }
+  catch (e) { m.pinned = !m.pinned; setMeta(); toast("저장 실패 — 인터넷을 확인하세요", true); }
+};
+
+$("delBtn").onclick = () => $("ask").classList.add("on");
+$("no").onclick = () => $("ask").classList.remove("on");
+$("ask").onclick = (e) => { if (e.target.id === "ask") $("ask").classList.remove("on"); };
+$("yes").onclick = async () => {
+  $("ask").classList.remove("on");
+  const m = cur;
+  clearTimeout(saveTimer);
+  m.content = ""; m.dirty = false;
+  await closeEditor(false);
+  toast("메모를 지웠어요");
+};
+
+$("list").onclick = (e) => {
+  const c = e.target.closest(".card");
+  if (!c) return;
+  const m = memos.find((x) => x.id === c.dataset.id);
+  if (m) openEditor(m);
+};
+$("q").addEventListener("input", render);
+
+// ── 시작 ──
+try { memos = JSON.parse(localStorage.getItem(CACHE)) || []; } catch (e) { memos = []; }
+if (memos.length) render();
+api("GET", "/memos")
+  .then((list) => {
+    const unsaved = memos.filter((m) => m.dirty);       // 저장 못 한 메모는 다시 올려요
+    memos = list;
+    unsaved.forEach((m) => { let s = memos.find((x) => x.id === m.id); if (s) Object.assign(s, { content: m.content, dirty: true }); else { memos.push(m); s = m; } save(s); });
+    saveCache(); render();
+  })
+  .catch(() => { render(); toast("서버에 연결 못 했어요 — 저장된 목록을 보여줘요", true); });
+</script>
+</body>
+</html>
