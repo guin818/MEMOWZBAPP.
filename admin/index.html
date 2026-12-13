@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f172a">
+<meta name="robots" content="noindex">
+<title>관리자 · 메모</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
+  button, input { font-family: inherit; }
+  button { cursor: pointer; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 24px 16px 60px; }
+  input { width: 100%; padding: 13px 14px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0; font-size: 16px; outline: none; }
+  input:focus { border-color: #38bdf8; }
+  input::placeholder { color: #64748b; }
+  .btn { border: none; border-radius: 10px; padding: 13px 16px; font-size: 15px; font-weight: 700; background: #38bdf8; color: #0f172a; }
+  .btn:disabled { opacity: .5; }
+  .ghost { background: transparent; border: 1px solid #334155; color: #cbd5e1; }
+  .small { padding: 8px 12px; font-size: 13px; border-radius: 8px; }
+  .danger { background: transparent; border: 1px solid #7f1d1d; color: #fca5a5; }
+
+  /* 로그인 */
+  #login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .lbox { width: 100%; max-width: 340px; text-align: center; }
+  .lbox h1 { color: #38bdf8; font-size: 26px; margin: 16px 0 6px; }
+  .lbox p { color: #64748b; margin: 0 0 22px; font-size: 14px; }
+  .lbox input { margin-bottom: 10px; text-align: center; }
+  .lbox .btn { width: 100%; }
+  .err { color: #fca5a5; font-size: 14px; min-height: 20px; margin-top: 10px; }
+
+  /* 대시보드 */
+  #dash { display: none; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+  header h1 { margin: 0; color: #38bdf8; font-size: 26px; font-weight: 800; flex: 1; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+  .stat { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 14px; }
+  .stat b { display: block; font-size: 24px; color: #f1f5f9; }
+  .stat span { font-size: 13px; color: #94a3b8; }
+  #alert { display: none; background: #450a0a; border: 1px solid #7f1d1d; color: #fecaca; border-radius: 12px; padding: 13px 15px; margin-bottom: 14px; font-size: 14px; line-height: 1.6; }
+
+  details { background: #1e293b; border: 1px solid #334155; border-radius: 14px; margin-bottom: 16px; }
+  summary { list-style: none; cursor: pointer; padding: 15px 16px; display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  summary::-webkit-details-marker { display: none; }
+  summary .sum { margin-left: auto; color: #94a3b8; font-weight: 500; font-size: 13px; }
+  summary .arr { transition: transform .15s; }
+  details[open] summary .arr { transform: rotate(180deg); }
+  .inner { padding: 0 16px 16px; }
+  .db { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+  .db .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .db .name { font-weight: 700; font-size: 14px; }
+  .badge { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+  .b-ok { background: rgba(34,197,94,.15); color: #86efac; }
+  .b-full { background: rgba(234,179,8,.15); color: #fde047; }
+  .b-down { background: rgba(239,68,68,.15); color: #fca5a5; }
+  .b-save { background: rgba(56,189,248,.15); color: #7dd3fc; }
+  .db .url { color: #94a3b8; font-size: 12px; margin-top: 6px; word-break: break-all; }
+  .db .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: #94a3b8; }
+  .db .row button { margin-left: auto; }
+  .db .why { color: #fca5a5; font-size: 12px; margin-top: 6px; word-break: break-all; }
+  .add { border-top: 1px solid #334155; margin-top: 14px; padding-top: 14px; }
+  .add h3 { margin: 0 0 4px; font-size: 15px; }
+  .add p { margin: 0 0 10px; color: #64748b; font-size: 13px; line-height: 1.5; }
+  .add input { margin-bottom: 8px; font-size: 14px; }
+  .add .btn { width: 100%; }
+  .msg { font-size: 13px; margin-top: 8px; min-height: 18px; }
+  .msg.ok { color: #86efac; } .msg.bad { color: #fca5a5; }
+  .kvwarn { background: #422006; border: 1px solid #713f12; color: #fde68a; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; margin-bottom: 10px; }
+
+  .mhead { display: flex; align-items: center; gap: 8px; margin: 22px 0 10px; }
+  .mhead h2 { margin: 0; font-size: 18px; flex: 1; }
+  #q { margin-bottom: 10px; }
+  .memo { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+  .memo .t { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .memo .t.none { color: #64748b; }
+  .memo .p { color: #94a3b8; font-size: 13px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .memo .f { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: #64748b; flex-wrap: wrap; }
+  .memo .f a { color: #38bdf8; text-decoration: none; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .memo .f button { margin-left: auto; }
+  .empty { color: #64748b; text-align: center; padding: 40px 0; font-size: 14px; }
+
+  #ask { position: fixed; inset: 0; background: rgba(2,6,23,.7); display: none; align-items: center; justify-content: center; z-index: 30; padding: 20px; }
+  #ask.on { display: flex; }
+  .box { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 22px 20px 16px; width: 100%; max-width: 330px; }
+  .box p { margin: 0 0 18px; font-size: 15px; text-align: center; line-height: 1.6; }
+  .box .btns { display: flex; gap: 8px; }
+  .box button { flex: 1; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 700; border: 1px solid #334155; background: transparent; color: #cbd5e1; }
+  .box .go { background: #ef4444; border-color: #ef4444; color: #fff; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(10px); opacity: 0; pointer-events: none; background: #1e293b; color: #38bdf8; border: 1px solid #334155; border-radius: 999px; padding: 9px 16px; font-size: 14px; transition: .2s; white-space: nowrap; z-index: 40; }
+  #toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.bad { color: #fca5a5; }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <div class="lbox">
+    <svg width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1e293b"/><path d="M16 12h24l10 10v28a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V16a4 4 0 0 1 4-4z" fill="#38bdf8"/><path d="M40 12v6a4 4 0 0 0 4 4h6z" fill="#0c4a6e"/><path d="M20 29h22M20 37h22M20 45h13" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/></svg>
+    <h1>관리자</h1>
+    <p>메모 관리자 페이지예요</p>
+    <input id="pw" type="password" placeholder="비밀번호" autocomplete="current-password">
+    <button class="btn" id="enter">들어가기</button>
+    <div class="err" id="lerr"></div>
+  </div>
+</div>
+
+<div id="dash" class="wrap">
+  <header>
+    <h1>관리자</h1>
+    <button class="btn ghost small" id="reload">새로고침</button>
+    <button class="btn ghost small" id="logout">나가기</button>
+  </header>
+
+  <div id="alert"></div>
+
+  <div class="stats">
+    <div class="stat"><b id="sMemo">-</b><span>메모</span></div>
+    <div class="stat"><b id="sLink">-</b><span>주소 있는 메모</span></div>
+    <div class="stat"><b id="sDb">-</b><span>연결된 DB</span></div>
+  </div>
+
+  <details id="dbBox">
+    <summary>🗄️ 연결된 DB <span class="sum" id="dbSum"></span>
+      <svg class="arr" width="12" height="8" viewBox="0 0 12 8"><path d="M1 1l5 5 5-5" stroke="#94a3b8" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+    </summary>
+    <div class="inner">
+      <div id="dbList"></div>
+      <div class="add">
+        <h3>➕ DB 추가</h3>
+        <p>새 Turso DB를 연결해요. 연결하면 새 메모는 이 DB에 저장되고, 예전 메모는 원래 DB에서 계속 열려요.</p>
+        <div id="kvWarn"></div>
+        <input id="dbUrl" placeholder="libsql://새db이름-mjik12345.aws-ap-southeast-1.turso.io" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <input id="dbToken" type="password" placeholder="토큰" autocomplete="off">
+        <button class="btn" id="addDb">연결하기</button>
+        <div class="msg" id="addMsg"></div>
+      </div>
+    </div>
+  </details>
+
+  <div class="mhead"><h2>📝 모든 메모</h2></div>
+  <input id="q" type="search" placeholder="제목·내용·주소 검색" autocomplete="off">
+  <div id="memos"><div class="empty">불러오는 중…</div></div>
+</div>
+
+<div id="ask"><div class="box"><p id="askText"></p><div class="btns"><button id="no">취소</button><button class="go" id="yes">확인</button></div></div></div>
+<div id="toast"></div>
+
+<script>
+// ▼ index.html과 같은 Worker 주소
+const WORKER = "https://memo.gim135587.workers.dev";
+const SITE = "메모.ggm.kr";
+
+const $ = (id) => document.getElementById(id);
+let PW = sessionStorage.getItem("memo-admin") || "";
+let memos = [], dbs = [];
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const shortUrl = (u) => u.replace("libsql://", "").replace(/\.turso\.io$/, "");
+function toast(t, bad) { const e = $("toast"); e.textContent = t; e.className = "on" + (bad ? " bad" : ""); clearTimeout(toast.t); toast.t = setTimeout(() => (e.className = ""), 2200); }
+function ask(text, okLabel) {
+  return new Promise((res) => {
+    $("askText").innerHTML = text; $("yes").textContent = okLabel || "확인"; $("ask").classList.add("on");
+    $("yes").onclick = () => { $("ask").classList.remove("on"); res(true); };
+    $("no").onclick = () => { $("ask").classList.remove("on"); res(false); };
+  });
+}
+
+async function api(method, path, body) {
+  const r = await fetch(WORKER + path, {
+    method,
+    headers: { "X-Admin": PW, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(data.error || "오류 " + r.status); e.status = r.status; throw e; }
+  return data;
+}
+
+// ── 로그인 ──
+async function enter() {
+  PW = $("pw").value || PW;
+  if (!PW) return;
+  $("enter").disabled = true; $("lerr").textContent = "";
+  try {
+    await loadStatus();
+    sessionStorage.setItem("memo-admin", PW);
+    $("login").style.display = "none"; $("dash").style.display = "block";
+    loadMemos();
+  } catch (e) {
+    $("lerr").textContent = e.status === 401 ? "비밀번호가 틀렸어요" : e.message === "Failed to fetch" ? "Worker에 연결이 안 돼요" : e.message;
+    sessionStorage.removeItem("memo-admin");
+  }
+  $("enter").disabled = false;
+}
+$("enter").onclick = enter;
+$("pw").onkeydown = (e) => { if (e.key === "Enter") enter(); };
+$("logout").onclick = () => { sessionStorage.removeItem("memo-admin"); location.reload(); };
+$("reload").onclick = () => { loadStatus().catch((e) => toast(e.message, true)); loadMemos(); };
+
+// ── DB ──
+const LABEL = { ok: ["정상", "b-ok"], full: ["한도 초과", "b-full"], down: ["연결 안 됨", "b-down"] };
+async function loadStatus() {
+  const s = await api("GET", "/admin/status");
+  dbs = s.dbs;
+  $("sDb").textContent = dbs.length;
+  $("dbList").innerHTML = dbs.map((d) => {
+    const [label, cls] = LABEL[d.status] || LABEL.down;
+    return '<div class="db"><div class="top">' +
+      '<span class="name">' + (d.main ? "1번 · 기본 DB (Secret)" : (d.index + 1) + "번 DB") + '</span>' +
+      '<span class="badge ' + cls + '">' + label + '</span>' +
+      (d.index === s.saveTo ? '<span class="badge b-save">새 메모 저장 중</span>' : "") +
+      '</div><div class="url">' + esc(shortUrl(d.url)) + '</div>' +
+      (d.status !== "ok" && d.error ? '<div class="why">' + esc(d.error) + '</div>' : "") +
+      '<div class="row">메모 ' + (d.count ?? "?") + '개' + (d.added ? " · " + new Date(d.added).toLocaleDateString("ko-KR") + " 추가" : "") +
+      (d.main ? "" : '<button class="btn danger small" data-cut="' + d.index + '">끊기</button>') +
+      '</div></div>';
+  }).join("");
+  const bad = dbs.filter((d) => d.status !== "ok").length;
+  $("dbSum").textContent = dbs.length + "개" + (bad ? " · ⚠️ " + bad + "개 문제" : " · 모두 정상");
+  $("alert").style.display = s.saveTo < 0 ? "block" : "none";
+  $("alert").innerHTML = "⚠️ <b>새 메모를 저장할 수 있는 DB가 없어요.</b><br>아래 \"연결된 DB\"에서 새 DB를 추가해 주세요.";
+  if (s.saveTo < 0) $("dbBox").open = true;
+  $("kvWarn").innerHTML = s.kv ? "" : '<div class="kvwarn">KV(<b>CONFIG</b>)가 아직 연결돼 있지 않아서 DB를 추가할 수 없어요. Cloudflare에서 Worker에 KV를 <b>CONFIG</b> 이름으로 연결해 주세요.</div>';
+  $("addDb").disabled = !s.kv;
+}
+
+$("dbList").onclick = async (e) => {
+  const b = e.target.closest("[data-cut]");
+  if (!b) return;
+  const i = Number(b.dataset.cut);
+  if (!(await ask("<b>" + (i + 1) + "번 DB</b> 연결을 끊을까요?<br><span style='color:#94a3b8;font-size:13px'>DB 안의 메모는 지워지지 않지만, 끊으면 그 메모들은 더는 안 보여요.</span>", "끊기"))) return;
+  try { await api("DELETE", "/admin/dbs/" + i); toast("연결을 끊었어요"); await loadStatus(); loadMemos(); }
+  catch (e) { toast(e.message, true); }
+};
+
+$("addDb").onclick = async () => {
+  const url = $("dbUrl").value.trim(), token = $("dbToken").value.trim();
+  const msg = $("addMsg");
+  if (!url || !token) { msg.textContent = "주소와 토큰을 모두 넣어 주세요"; msg.className = "msg bad"; return; }
+  $("addDb").disabled = true; msg.textContent = "연결해 보는 중…"; msg.className = "msg";
+  try {
+    await api("POST", "/admin/dbs", { url, token });
+    msg.textContent = "✅ 연결했어요. 이제 새 메모는 이 DB에 저장돼요"; msg.className = "msg ok";
+    $("dbUrl").value = ""; $("dbToken").value = "";
+    await loadStatus(); loadMemos();
+  } catch (e) { msg.textContent = e.message; msg.className = "msg bad"; }
+  $("addDb").disabled = false;
+};
+
+// ── 메모 ──
+async function loadMemos() {
+  try { memos = await api("GET", "/admin/memos"); renderMemos(); }
+  catch (e) { $("memos").innerHTML = '<div class="empty">메모를 못 불러왔어요: ' + esc(e.message) + '</div>'; }
+}
+function renderMemos() {
+  $("sMemo").textContent = memos.length;
+  $("sLink").textContent = memos.filter((m) => m.slug).length;
+  const q = $("q").value.trim().toLowerCase();
+  const shown = q ? memos.filter((m) => (m.title + "\n" + m.content + "\n" + (m.slug || "")).toLowerCase().includes(q)) : memos;
+  if (!shown.length) { $("memos").innerHTML = '<div class="empty">' + (memos.length ? "찾는 메모가 없어요" : "아직 메모가 없어요") + '</div>'; return; }
+  $("memos").innerHTML = shown.map((m) =>
+    '<div class="memo">' +
+    (m.title.trim() ? '<div class="t">' + (m.pinned ? "📌 " : "") + esc(m.title) + '</div>' : '<div class="t none">' + (m.pinned ? "📌 " : "") + '제목 없음</div>') +
+    (m.content.trim() ? '<div class="p">' + esc(m.content.replace(/\s+/g, " ")) + '</div>' : "") +
+    '<div class="f">' +
+    (m.slug ? '<a href="https://' + SITE + "/" + encodeURIComponent(m.slug) + '" target="_blank" rel="noopener">' + esc(SITE + "/" + m.slug) + '</a>' : "<span>주소 없음</span>") +
+    '<span>' + (m.db + 1) + '번 DB</span><span>' + new Date(m.updated_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }) + '</span>' +
+    '<button class="btn danger small" data-del="' + m.id + '">삭제</button>' +
+    '</div></div>'
+  ).join("");
+}
+$("q").oninput = renderMemos;
+$("memos").onclick = async (e) => {
+  const b = e.target.closest("[data-del]");
+  if (!b) return;
+  const m = memos.find((x) => x.id === b.dataset.del);
+  if (!(await ask("<b>" + esc(m.title.trim() || "제목 없음") + "</b><br>이 메모를 지울까요? 되돌릴 수 없어요.", "지우기"))) return;
+  try { await api("DELETE", "/admin/memos/" + m.id); memos = memos.filter((x) => x !== m); renderMemos(); toast("지웠어요"); }
+  catch (e) { toast(e.message, true); }
+};
+
+if (PW) enter();
+</script>
+</body>
+</html>
