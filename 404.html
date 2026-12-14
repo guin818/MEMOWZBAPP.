@@ -49,7 +49,27 @@ function notFound() {
     '<div class="code">404</div><p>찾는 메모가 없어요.<br>주소를 다시 확인해 주세요.</p>';
 }
 
-function show(m) {
+// 내 목록 (index.html과 같은 IndexedDB)
+function addToMyList(id) {
+  return new Promise((ok) => {
+    try {
+      const r = indexedDB.open("memo-app", 1);
+      r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("list")) r.result.createObjectStore("list", { keyPath: "id" }); };
+      r.onerror = () => ok(null);
+      r.onsuccess = () => {
+        const t = r.result.transaction("list", "readwrite"), s = t.objectStore("list"), g = s.get(id);
+        let result = "added";
+        g.onsuccess = () => {
+          if (g.result) result = g.result.kind === "mine" ? "mine" : "already";
+          else s.put({ id, kind: "opened", pinned: false, added: new Date().toISOString() });
+        };
+        t.oncomplete = () => ok(result); t.onerror = () => ok(null);
+      };
+    } catch (e) { ok(null); }
+  });
+}
+
+async function show(m) {
   document.title = (m.title.trim() || "제목 없음") + " · 메모";
   const date = new Date(m.updated_at).toLocaleString("ko-KR", { year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
   app.className = "";
@@ -60,13 +80,14 @@ function show(m) {
     '<div class="addr">' + esc(SITE + "/" + m.slug) + '</div>' +
     '<div class="body">' + linkify(m.content) + '</div>' +
     '</article>';
+  addToMyList(m.id);
 }
 
 let slug = location.pathname.replace(/^\/+|\/+$/g, "");
 try { slug = decodeURIComponent(slug); } catch (e) {}
 
 if (!slug || slug.includes("/")) notFound();
-else fetch(WORKER + "/s/" + encodeURIComponent(slug))
+else fetch(WORKER + "/s/" + encodeURIComponent(slug), { headers: { "X-Owner": localStorage.getItem("memo-owner") || "" } })
   .then((r) => (r.ok ? r.json() : null))
   .then((m) => (m && m.slug ? show(m) : notFound()))
   .catch(notFound);
