@@ -36,6 +36,8 @@
   .card .f { margin-top: 9px; display: flex; gap: 10px; font-size: 12px; color: #64748b; }
   .card .u { color: #38bdf8; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .card .d { flex: none; margin-left: auto; }
+  .card .warn { color: #fca5a5; font-weight: 700; }
+  #status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card .pin { position: absolute; top: 15px; right: 14px; }
   mark { background: rgba(56,189,248,.25); color: #7dd3fc; border-radius: 3px; }
 
@@ -84,6 +86,16 @@
   .pbtns .main { background: #38bdf8; border-color: #38bdf8; color: #0f172a; }
   .pbtns button:disabled { background: #334155; border-color: #334155; color: #64748b; }
   .done { width: 100%; margin-top: 8px; }
+  .switch { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 12px 14px; background: #0f172a; border: 1px solid #334155; border-radius: 12px; cursor: pointer; }
+  .switch .stext { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+  .switch b { font-size: 15px; color: #f1f5f9; }
+  .switch small { font-size: 12px; color: #64748b; }
+  .switch input { display: none; }
+  .switch .knob { flex: none; width: 46px; height: 28px; border-radius: 999px; background: #334155; position: relative; transition: background .15s; }
+  .switch .knob:after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #94a3b8; transition: transform .15s, background .15s; }
+  .switch input:checked + .knob { background: #38bdf8; }
+  .switch input:checked + .knob:after { transform: translateX(18px); background: #0f172a; }
+  .card .lock { flex: none; }
 
   /* 삭제 확인 */
   #ask { position: fixed; inset: 0; background: rgba(2,6,23,.7); display: none; align-items: center; justify-content: center; z-index: 30; padding: 20px; }
@@ -146,6 +158,10 @@
     <input id="addr" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false">
   </div>
   <div class="hint" id="hint"></div>
+  <label class="switch" id="privRow">
+    <span class="stext"><b>🔒 나만 보기</b><small id="privHint">켜면 링크를 알아도 다른 사람은 못 열어요</small></span>
+    <input type="checkbox" id="priv"><span class="knob"></span>
+  </label>
   <div class="pbtns">
     <button id="open">열어 보기</button>
     <button class="main" id="copy">주소 복사</button>
@@ -153,7 +169,7 @@
   <button class="done" id="done">완료</button>
 </div></div>
 
-<div id="ask"><div class="box"><p>이 메모를 지울까요?</p><div class="btns"><button id="no">취소</button><button class="danger" id="yes">지우기</button></div></div></div>
+<div id="ask"><div class="box"><p id="askText">이 메모를 지울까요?</p><div class="btns"><button id="no">취소</button><button class="danger" id="yes">지우기</button></div></div></div>
 <div id="toast"></div>
 
 <script>
@@ -163,31 +179,73 @@ const WORKER = "https://memo.gim135587.workers.dev";
 const SITE = "메모.ggm.kr";
 
 const $ = (id) => document.getElementById(id);
-const CACHE = "memo-cache-v2";
-let memos = [];
-let cur = null;          // 지금 편집 중인 메모
+const CACHE = "memo-cache-v3";
+let memos = [];          // 내 목록에 보이는 메모 (내 메모 + 받은 메모)
+let cur = null;          // 지금 열린 메모
 let saveTimer = null;
 let saving = Promise.resolve();
 
 const PIN_SVG = '<svg class="pin" width="14" height="14" viewBox="0 0 24 24"><path d="M14.5 2.5l7 7-2.2.7-3.6 3.6.6 4.9-1.8 1.8-4.2-4.2L4 22.6 2.6 21.2l6.3-6.3-4.2-4.2 1.8-1.8 4.9.6 3.6-3.6z" fill="#38bdf8"/></svg>';
 $("pre").textContent = SITE + "/";
 
+// ── 이 기기의 열쇠 (내 메모인지 알아보는 데 써요. 지우면 내 메모를 못 고쳐요) ──
+const OWNER = (() => {
+  let k = localStorage.getItem("memo-owner");
+  if (!/^[a-f0-9]{32,64}$/.test(k || "")) {
+    k = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    try { localStorage.setItem("memo-owner", k); } catch (e) {}
+  }
+  return k;
+})();
+
+// ── 내 목록 (이 기기의 IndexedDB) ──
+//   { id, kind: "mine" | "opened", pinned, added }
+const MyList = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((ok, no) => {
+    const r = indexedDB.open("memo-app", 1);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("list")) r.result.createObjectStore("list", { keyPath: "id" }); };
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  }));
+  const tx = async (mode, fn) => {
+    const db = await open();
+    return new Promise((ok, no) => {
+      const t = db.transaction("list", mode); const q = fn(t.objectStore("list"));
+      t.oncomplete = () => ok(q && "result" in q ? q.result : undefined); t.onerror = () => no(t.error);
+    });
+  };
+  return {
+    all: () => tx("readonly", (s) => s.getAll()),
+    put: (e) => tx("readwrite", (s) => s.put(e)),
+    del: (id) => tx("readwrite", (s) => s.delete(id)),
+  };
+})();
+let entries = new Map();   // id → 목록 항목
+async function remember(id, kind, extra) {
+  const old = entries.get(id);
+  const e = { id, kind: old && old.kind === "mine" ? "mine" : kind, pinned: old ? old.pinned : false, added: old ? old.added : new Date().toISOString(), ...extra };
+  entries.set(id, e);
+  try { await MyList.put(e); } catch (err) {}
+}
+async function forget(id) { entries.delete(id); try { await MyList.del(id); } catch (err) {} }
+
 function toast(msg, bad) {
   const t = $("toast");
   t.textContent = msg; t.className = "on" + (bad ? " bad" : "");
-  clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = ""), bad ? 3000 : 1500);
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = ""), bad ? 3000 : 1600);
 }
 
 async function api(method, path, body) {
   const r = await fetch(WORKER + path, {
     method,
-    headers: body ? { "Content-Type": "application/json" } : {},
+    headers: { "X-Owner": OWNER, ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(data.error || r.status); e.status = r.status; throw e; }
   return data;
 }
+const why = (e) => (e.message === "Failed to fetch" || e.message === "Load failed" ? "Worker에 연결이 안 돼요" : e.message);
 
 function saveCache() { try { localStorage.setItem(CACHE, JSON.stringify(memos)); } catch (e) {} }
 
@@ -216,26 +274,29 @@ function when(iso) {
   return d.toLocaleDateString("ko-KR", d.getFullYear() === now.getFullYear() ? { month: "long", day: "numeric" } : { year: "numeric", month: "long", day: "numeric" });
 }
 const isEmpty = (m) => !m.title.trim() && !m.content.trim();
+const isMine = (m) => m.isNew || (m.mine !== undefined ? m.mine : !entries.has(m.id) || entries.get(m.id).kind === "mine");
+const pinnedOf = (m) => !!(entries.get(m.id) || {}).pinned;
 
 function render() {
-  memos.sort((a, b) => (b.pinned - a.pinned) || (b.updated_at > a.updated_at ? 1 : -1));
-  const q = $("q").value.trim().toLowerCase();
+  memos.sort((a, b) => (pinnedOf(b) - pinnedOf(a)) || (b.updated_at > a.updated_at ? 1 : -1));
+  const qq = $("q").value.trim(), q = qq.toLowerCase();
   const shown = q ? memos.filter((m) => (m.title + "\n" + m.content + "\n" + (m.slug || "")).toLowerCase().includes(q)) : memos;
   $("count").textContent = memos.length ? memos.length + "개" : "";
   const list = $("list");
-  if (!memos.length) { list.innerHTML = '<div class="empty">아직 메모가 없어요.<br>오른쪽 아래 + 를 눌러 써 보세요.</div>'; return; }
-  if (!shown.length) { list.innerHTML = '<div class="empty">"' + esc($("q").value.trim()) + '" 메모가 없어요.</div>'; return; }
+  if (!memos.length) { list.innerHTML = '<div class="empty">아직 메모가 없어요.<br>오른쪽 아래 + 를 눌러 써 보세요.<br><span style="font-size:13px">다른 사람이 보낸 메모 링크를 열면 여기에 추가돼요.</span></div>'; return; }
+  if (!shown.length) { list.innerHTML = '<div class="empty">"' + esc(qq) + '" 메모가 없어요.</div>'; return; }
 
-  const qq = $("q").value.trim();
   const card = (m) => {
     const body = m.content.replace(/\s+/g, " ").trim();
-    return '<div class="card" data-id="' + m.id + '">' + (m.pinned ? PIN_SVG : "") +
+    return '<div class="card" data-id="' + m.id + '">' + (pinnedOf(m) ? PIN_SVG : "") +
       (m.title.trim() ? '<div class="t">' + hl(m.title, qq) + '</div>' : '<div class="t none">제목 없음</div>') +
       (body ? '<div class="p">' + hl(body, qq) + '</div>' : "") +
-      '<div class="f">' + (m.slug ? '<span class="u">' + esc(SITE + "/" + m.slug) + '</span>' : "") +
+      '<div class="f">' +
+      (m.private ? '<span class="lock">🔒</span>' : "") +
+      (m.dirty ? '<span class="warn">⚠ DB에 저장 안 됨</span>' : m.slug ? '<span class="u">' + esc(SITE + "/" + m.slug) + '</span>' : "") +
       '<span class="d">' + when(m.updated_at) + '</span></div></div>';
   };
-  const pinned = shown.filter((m) => m.pinned), rest = shown.filter((m) => !m.pinned);
+  const pinned = shown.filter(pinnedOf), rest = shown.filter((m) => !pinnedOf(m));
   let html = "";
   if (pinned.length) html += '<div class="label">고정됨</div><div class="list">' + pinned.map(card).join("") + "</div>";
   if (rest.length) html += (pinned.length ? '<div class="label">메모</div>' : "") + '<div class="list">' + rest.map(card).join("") + "</div>";
@@ -248,10 +309,14 @@ function setHint(t, bad) { $("hint").textContent = t; $("hint").className = "hin
 
 function refreshAddr() {
   if (!cur) return;
-  const auto = clean($("title").value);
-  $("addr").placeholder = auto || "주소 (제목을 쓰면 자동)";
+  $("privRow").style.display = isMine(cur) ? "" : "none";
+  $("priv").checked = !!cur.private;
+  $("privHint").textContent = cur.private ? "켜져 있어요 · 이 기기에서만 열 수 있어요" : "켜면 링크를 알아도 다른 사람은 못 열어요";
   const has = !cur.isNew && cur.slug && !cur.addrError;
   $("copy").disabled = !has; $("open").disabled = !has;
+  if (!isMine(cur)) { $("addr").value = ""; $("addr").placeholder = cur.slug || ""; setHint("다른 사람이 쓴 메모라 주소는 못 바꿔요"); return; }
+  const auto = clean($("title").value);
+  $("addr").placeholder = auto || "주소 (제목을 쓰면 자동)";
   if (cur.addrError) return;
   if (!$("addr").value.trim()) setHint(auto ? "비워 두면 제목으로 주소가 만들어져요" : "");
   else setHint("직접 정한 주소예요");
@@ -259,18 +324,20 @@ function refreshAddr() {
 
 function setMeta() {
   if (!cur) return;
-  $("meta").textContent = cur.isNew ? "새 메모" : new Date(cur.updated_at).toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" });
-  $("pinBtn").classList.toggle("on", !!cur.pinned);
+  $("meta").textContent = (cur.isNew ? "새 메모" : new Date(cur.updated_at).toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" }));
+  $("pinBtn").classList.toggle("on", pinnedOf(cur));
   refreshAddr();
 }
 
 function openEditor(m) {
   cur = m;
+  const mine = isMine(m);
   $("title").value = m.title;
-  $("addr").value = m.addr || "";
+  $("addr").value = mine ? m.addr || "" : "";
   $("text").value = m.content;
-  setStatus(""); setHint("");
-  if (!m.addr && m.slug) $("addr").placeholder = m.slug;
+  ["title", "text", "addr"].forEach((id) => ($(id).readOnly = !mine));
+  setStatus(mine ? "" : "읽기 전용"); setHint("");
+  if (mine && !m.addr && m.slug) $("addr").placeholder = m.slug;
   setMeta();
   $("editor").classList.add("on");
   history.pushState({ editor: true }, "");
@@ -287,9 +354,9 @@ async function closeEditor(fromPop) {
   if (!fromPop && history.state && history.state.editor) history.back();
   if (m.dirty) save(m);
   await saving;
-  if (isEmpty(m)) {
+  if (isMine(m) && isEmpty(m)) {
     // 아무것도 안 쓴 메모는 지워요
-    memos = memos.filter((x) => x.id !== m.id); saveCache();
+    memos = memos.filter((x) => x.id !== m.id); saveCache(); forget(m.id);
     if (!m.isNew) api("DELETE", "/memos/" + m.id).catch(() => {});
   } else if (m.addrError) {
     toast("주소가 겹쳐서 저장 못 했어요. 다른 주소로 바꿔 주세요", true);
@@ -299,16 +366,16 @@ async function closeEditor(fromPop) {
 
 function save(m) {
   saving = saving.then(async () => {
-    if (!m.dirty || isEmpty(m)) return;
+    if (!m.dirty || isEmpty(m) || !isMine(m)) return;
     m.dirty = false;
     if (cur === m) setStatus("저장 중…");
-    const body = { title: m.title, content: m.content, addr: m.addr, pinned: m.pinned };
+    const body = { title: m.title, content: m.content, addr: m.addr, private: !!m.private };
     try {
       const first = m.isNew;
       const r = first ? await api("POST", "/memos", { id: m.id, ...body }) : await api("PUT", "/memos/" + m.id, body);
       const oldSlug = m.slug;
       m.isNew = false; m.addrError = false;
-      Object.assign(m, { slug: r.slug, addr: r.addr, created_at: r.created_at, updated_at: r.updated_at });
+      Object.assign(m, { slug: r.slug, addr: r.addr, private: r.private, mine: r.mine, created_at: r.created_at, updated_at: r.updated_at });
       if (!memos.includes(m)) memos.push(m);
       saveCache();
       if (cur === m) {
@@ -332,14 +399,15 @@ function save(m) {
       m.dirty = true;
       if (!memos.includes(m)) memos.push(m);
       saveCache();
-      if (cur === m) setStatus("저장 실패 — 인터넷을 확인하세요", true);
-      else toast("저장 실패 — 인터넷을 확인하세요", true);
+      if (cur === m) setStatus("DB 저장 실패: " + why(e), true);
+      else toast("DB 저장 실패: " + why(e), true);
     }
   });
   return saving;
 }
 
 function changed() {
+  if (!cur || !isMine(cur)) return;
   cur.title = $("title").value;
   cur.addr = clean($("addr").value) === "" ? "" : $("addr").value;
   cur.content = $("text").value;
@@ -353,12 +421,13 @@ function changed() {
 ["title", "addr", "text"].forEach((id) => $(id).addEventListener("input", changed));
 $("title").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("text").focus(); } });
 $("addr").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("addr").blur(); } });
-$("addr").addEventListener("blur", () => { if ($("addr").value && clean($("addr").value) !== $("addr").value) { $("addr").value = clean($("addr").value); changed(); } });
+$("addr").addEventListener("blur", () => { if (cur && isMine(cur) && $("addr").value && clean($("addr").value) !== $("addr").value) { $("addr").value = clean($("addr").value); changed(); } });
 
 $("add").onclick = () => {
   const id = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
   const now = new Date().toISOString();
-  openEditor({ id, title: "", content: "", addr: "", slug: null, pinned: false, created_at: now, updated_at: now, isNew: true });
+  remember(id, "mine");
+  openEditor({ id, title: "", content: "", addr: "", slug: null, created_at: now, updated_at: now, isNew: true });
 };
 $("back").onclick = () => closeEditor(false);
 window.addEventListener("popstate", () => { if (cur) closeEditor(true); });
@@ -369,6 +438,19 @@ $("done").onclick = closeSheet;
 $("sheet").onclick = (e) => { if (e.target.id === "sheet") closeSheet(); };
 $("open").onclick = () => { if (cur && cur.slug) window.open("https://" + SITE + "/" + encodeURIComponent(cur.slug), "_blank"); };
 
+$("priv").onchange = async () => {
+  const m = cur, p = $("priv").checked;
+  if (!m || !isMine(m)) return;
+  m.private = p; refreshAddr();
+  if (m.isNew || isEmpty(m)) return;            // 처음 저장할 때 같이 저장돼요
+  try {
+    const r = await api("PUT", "/memos/" + m.id, { private: p });
+    m.updated_at = r.updated_at; saveCache();
+  } catch (e) {
+    m.private = !p; refreshAddr(); $("privHint").textContent = "저장 실패: " + why(e);
+  }
+};
+
 $("copy").onclick = async () => {
   if (!cur || !cur.slug) return;
   const text = "https://" + SITE + "/" + cur.slug;
@@ -377,25 +459,35 @@ $("copy").onclick = async () => {
   toast("주소를 복사했어요");
 };
 
+// 고정은 내 목록에서만 (다른 사람 목록엔 영향 없음)
 $("pinBtn").onclick = async () => {
   const m = cur;
-  m.pinned = !m.pinned; setMeta();
-  toast(m.pinned ? "맨 위에 고정했어요" : "고정을 풀었어요");
-  if (m.isNew || isEmpty(m)) return; // 처음 저장할 때 같이 저장돼요
-  try { const r = await api("PUT", "/memos/" + m.id, { pinned: m.pinned }); m.updated_at = r.updated_at; saveCache(); }
-  catch (e) { m.pinned = !m.pinned; setMeta(); toast("저장 실패 — 인터넷을 확인하세요", true); }
+  const p = !pinnedOf(m);
+  await remember(m.id, isMine(m) ? "mine" : "opened", { pinned: p });
+  setMeta();
+  toast(p ? "맨 위에 고정했어요" : "고정을 풀었어요");
 };
 
-$("delBtn").onclick = () => $("ask").classList.add("on");
+$("delBtn").onclick = () => {
+  $("askText").textContent = isMine(cur) ? "이 메모를 지울까요?" : "내 목록에서 뺄까요?";
+  $("yes").textContent = isMine(cur) ? "지우기" : "빼기";
+  $("ask").classList.add("on");
+};
 $("no").onclick = () => $("ask").classList.remove("on");
 $("ask").onclick = (e) => { if (e.target.id === "ask") $("ask").classList.remove("on"); };
 $("yes").onclick = async () => {
   $("ask").classList.remove("on");
   const m = cur;
   clearTimeout(saveTimer);
-  m.title = ""; m.content = ""; m.dirty = false;
-  await closeEditor(false);
-  toast("메모를 지웠어요");
+  if (isMine(m)) {
+    m.title = ""; m.content = ""; m.dirty = false;
+    await closeEditor(false);
+    toast("메모를 지웠어요");
+  } else {
+    await closeEditor(false);
+    memos = memos.filter((x) => x.id !== m.id); saveCache(); await forget(m.id); render();
+    toast("내 목록에서 뺐어요 (원래 메모는 그대로예요)");
+  }
 };
 
 $("list").onclick = (e) => {
@@ -407,11 +499,23 @@ $("list").onclick = (e) => {
 $("q").addEventListener("input", render);
 
 // ── 시작 ──
-try { memos = JSON.parse(localStorage.getItem(CACHE)) || []; } catch (e) { memos = []; }
-if (memos.length) render();
-api("GET", "/memos")
-  .then((list) => {
-    const unsaved = memos.filter((m) => m.dirty);       // 저장 못 한 메모는 다시 올려요
+(async () => {
+  try { (await MyList.all()).forEach((e) => entries.set(e.id, e)); } catch (e) {}
+  try { memos = JSON.parse(localStorage.getItem(CACHE)) || []; } catch (e) { memos = []; }
+  // 예전 버전에서 이 기기에 남은 메모는 내 메모로 옮겨요
+  try {
+    const old = JSON.parse(localStorage.getItem("memo-cache-v2") || "[]");
+    for (const m of old) if (!entries.has(m.id)) { await remember(m.id, "mine"); if (!memos.some((x) => x.id === m.id)) memos.push(m); }
+    localStorage.removeItem("memo-cache-v2");
+  } catch (e) {}
+  memos = memos.filter((m) => entries.has(m.id));
+  if (memos.length) render();
+
+  const ids = [...entries.keys()];
+  if (!ids.length) { memos = []; saveCache(); render(); return; }
+  try {
+    const list = await api("POST", "/memos/get", { ids });
+    const unsaved = memos.filter((m) => m.dirty);          // 저장 못 한 내 메모는 다시 올려요
     memos = list;
     unsaved.forEach((m) => {
       let s = memos.find((x) => x.id === m.id);
@@ -419,9 +523,14 @@ api("GET", "/memos")
       else { memos.push(m); s = m; }
       save(s);
     });
+    // 주인이 지운 받은 메모는 목록에서 빼요
+    const found = new Set(memos.map((m) => m.id));
+    for (const e of [...entries.values()]) if (e.kind === "opened" && !found.has(e.id)) forget(e.id);
     saveCache(); render();
-  })
-  .catch(() => { render(); toast("서버에 연결 못 했어요 — 저장된 목록을 보여줘요", true); });
+  } catch (e) {
+    render(); toast("DB 연결 실패: " + why(e), true);
+  }
+})();
 </script>
 </body>
 </html>
