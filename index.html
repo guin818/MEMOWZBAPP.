@@ -30,6 +30,14 @@
   #acctModal .sub { color: #94a3b8; font-size: 13px; line-height: 1.6; margin: 0 0 16px; }
   .naver { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; border: none; border-radius: 10px; background: #03c75a; color: #fff; font-size: 16px; font-weight: 800; padding: 13px; }
   .naver i { font-style: normal; font-weight: 900; font-size: 18px; }
+  .nameEdit { text-align: left; margin-bottom: 14px; }
+  .nameEdit label { display: block; font-size: 13px; font-weight: 700; color: #94a3b8; margin-bottom: 6px; }
+  .nameEdit .nrow { display: flex; gap: 6px; }
+  .nameEdit input { flex: 1; min-width: 0; padding: 11px 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0; font-size: 16px; outline: none; }
+  .nameEdit input:focus { border-color: #38bdf8; }
+  .nameEdit input::placeholder { color: #64748b; }
+  #acctModal .nameEdit button { flex: none; width: auto; margin: 0; border: none; border-radius: 10px; background: #38bdf8; color: #0f172a; font-size: 14px; font-weight: 800; padding: 0 14px; }
+  .nameEdit small { display: block; margin-top: 6px; font-size: 12px; color: #64748b; line-height: 1.5; }
   #acctModal .close { width: 100%; margin-top: 8px; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 700; border: 1px solid #334155; background: transparent; color: #cbd5e1; }
   h1 { margin: 0; color: #38bdf8; font-size: 28px; font-weight: 800; }
   #count { color: #64748b; font-size: 14px; }
@@ -527,6 +535,10 @@ function drawAcct() {
 function openAcct() {
   $("acctBox").innerHTML = SESSION
     ? '<div class="who">' + avatar(SESSION) + '<b>' + esc(SESSION.name) + '</b></div>' +
+      '<div class="nameEdit"><label>이 사이트에서 쓸 이름</label>' +
+      '<div class="nrow"><input id="nameIn" maxlength="20" autocomplete="off" placeholder="' + esc(SESSION.naverName || "") + '" value="' + esc(SESSION.custom ? SESSION.name : "") + '">' +
+      '<button id="nameSave">저장</button></div>' +
+      '<small id="nameHint">네이버 별명은 그대로예요. 비워 두면 네이버 별명' + (SESSION.naverName ? "(" + esc(SESSION.naverName) + ")" : "") + '을 써요.</small></div>' +
       '<p class="sub">네이버로 로그인돼 있어요.<br>어느 기기에서 로그인해도 내 메모가 보여요.</p>' +
       '<button class="btn-out naver" id="logout" style="background:#334155">로그아웃</button>'
     : '<div class="who"><span class="av">N</span><b>네이버로 로그인</b></div>' +
@@ -537,9 +549,24 @@ function openAcct() {
   $("acctClose").onclick = () => $("acctModal").classList.remove("on");
   if ($("login")) $("login").onclick = startLogin;
   if ($("logout")) $("logout").onclick = logout;
+  if ($("nameSave")) {
+    $("nameSave").onclick = saveName;
+    $("nameIn").onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) saveName(); };
+  }
 }
 $("acct").onclick = openAcct;
 $("acctModal").onclick = (e) => { if (e.target.id === "acctModal") $("acctModal").classList.remove("on"); };
+
+async function saveName() {
+  const btn = $("nameSave"); btn.disabled = true; $("nameHint").textContent = "저장 중…";
+  try {
+    const u = await api("PUT", "/auth/name", { name: $("nameIn").value });
+    Object.assign(SESSION, { name: u.name, naverName: u.naverName, custom: u.custom });
+    localStorage.setItem("memo-session", JSON.stringify(SESSION));
+    drawAcct(); openAcct();
+    $("nameHint").textContent = u.custom ? "✓ 이제 이 사이트에서는 \"" + u.name + "\"(으)로 보여요" : "✓ 네이버 별명으로 되돌렸어요";
+  } catch (e) { $("nameHint").textContent = "저장 실패: " + why(e); btn.disabled = false; }
+}
 
 function startLogin() {
   const state = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -567,7 +594,7 @@ async function handleLoginReturn() {
   if (!want || want !== p.get("state")) { toast("로그인 확인에 실패했어요. 다시 해 주세요", true); return; }
   try {
     const r = await api("POST", "/auth/naver/callback", { code: p.get("code"), state: p.get("state") });
-    SESSION = { token: r.token, name: r.user.name, img: r.user.img };
+    SESSION = { token: r.token, name: r.user.name, naverName: r.user.naverName, custom: r.user.name !== r.user.naverName, img: r.user.img };
     localStorage.setItem("memo-session", JSON.stringify(SESSION));
     toast(r.moved ? "로그인했어요 · 메모 " + r.moved + "개를 내 계정으로 옮겼어요" : "로그인했어요");
   } catch (e) {
@@ -587,7 +614,7 @@ async function handleLoginReturn() {
   } catch (e) {}
   await handleLoginReturn();
   if (SESSION) {
-    try { const u = await api("GET", "/auth/me"); SESSION.name = u.name; SESSION.img = u.img; localStorage.setItem("memo-session", JSON.stringify(SESSION)); }
+    try { const u = await api("GET", "/auth/me"); Object.assign(SESSION, { name: u.name, naverName: u.naverName, custom: u.custom, img: u.img }); localStorage.setItem("memo-session", JSON.stringify(SESSION)); }
     catch (e) { if (e.status === 401) { SESSION = null; localStorage.removeItem("memo-session"); localStorage.removeItem(CACHE); memos = []; toast("로그인이 끝났어요. 다시 로그인해 주세요", true); } }
   }
   drawAcct();
