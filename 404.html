@@ -87,7 +87,7 @@ let slug = location.pathname.replace(/^\/+|\/+$/g, "");
 try { slug = decodeURIComponent(slug); } catch (e) {}
 
 if (!slug || slug.includes("/")) notFound();
-else fetch(WORKER + "/s/" + encodeURIComponent(slug), { headers: { "X-Owner": localStorage.getItem("memo-owner") || "" } })
+else fetch(WORKER + "/s/" + encodeURIComponent(slug), { headers: (() => { const h = { "X-Owner": localStorage.getItem("memo-owner") || "" }; try { const s = JSON.parse(localStorage.getItem("memo-session") || "null"); if (s && s.token) h.Authorization = "Bearer " + s.token; } catch (e) {} return h; })() })
   .then((r) => (r.ok ? r.json() : null))
   .then((m) => (m && m.slug ? show(m) : notFound()))
   .catch(notFound);
