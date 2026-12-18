@@ -15,7 +15,22 @@
   button { cursor: pointer; }
   .wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 110px; }
 
-  header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 16px; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  #acct { margin-left: auto; display: flex; align-items: center; gap: 7px; border: 1px solid #334155; background: #1e293b; color: #cbd5e1; border-radius: 999px; padding: 6px 12px 6px 6px; font-size: 13px; font-weight: 700; max-width: 55%; }
+  #acct img, #acct .av { width: 26px; height: 26px; border-radius: 50%; flex: none; object-fit: cover; }
+  #acct .av { background: #03c75a; color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 900; }
+  #acct span.nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #acctModal { position: fixed; inset: 0; background: rgba(2,6,23,.7); display: none; align-items: center; justify-content: center; z-index: 30; padding: 20px; }
+  #acctModal.on { display: flex; }
+  #acctModal .box { text-align: center; }
+  #acctModal .who { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 14px; }
+  #acctModal .who img, #acctModal .who .av { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; }
+  #acctModal .who .av { background: #03c75a; color: #fff; display: grid; place-items: center; font-size: 24px; font-weight: 900; }
+  #acctModal .who b { font-size: 17px; color: #f1f5f9; }
+  #acctModal .sub { color: #94a3b8; font-size: 13px; line-height: 1.6; margin: 0 0 16px; }
+  .naver { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; border: none; border-radius: 10px; background: #03c75a; color: #fff; font-size: 16px; font-weight: 800; padding: 13px; }
+  .naver i { font-style: normal; font-weight: 900; font-size: 18px; }
+  #acctModal .close { width: 100%; margin-top: 8px; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 700; border: 1px solid #334155; background: transparent; color: #cbd5e1; }
   h1 { margin: 0; color: #38bdf8; font-size: 28px; font-weight: 800; }
   #count { color: #64748b; font-size: 14px; }
 
@@ -114,7 +129,7 @@
 </head>
 <body>
 <div class="wrap">
-  <header><h1>메모</h1><span id="count"></span></header>
+  <header><h1>메모</h1><span id="count"></span><button id="acct"></button></header>
   <div class="search">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
     <input id="q" type="search" placeholder="메모 검색" autocomplete="off">
@@ -169,6 +184,8 @@
   <button class="done" id="done">완료</button>
 </div></div>
 
+<div id="acctModal"><div class="box" id="acctBox"></div></div>
+
 <div id="ask"><div class="box"><p id="askText">이 메모를 지울까요?</p><div class="btns"><button id="no">취소</button><button class="danger" id="yes">지우기</button></div></div></div>
 <div id="toast"></div>
 
@@ -197,6 +214,10 @@ const OWNER = (() => {
   }
   return k;
 })();
+
+// ── 네이버 로그인 ──
+let SESSION = null;   // { token, name, img }
+try { SESSION = JSON.parse(localStorage.getItem("memo-session") || "null"); } catch (e) {}
 
 // ── 내 목록 (이 기기의 IndexedDB) ──
 //   { id, kind: "mine" | "opened", pinned, added }
@@ -238,7 +259,7 @@ function toast(msg, bad) {
 async function api(method, path, body) {
   const r = await fetch(WORKER + path, {
     method,
-    headers: { "X-Owner": OWNER, ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: { "X-Owner": OWNER, ...(SESSION ? { Authorization: "Bearer " + SESSION.token } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await r.json().catch(() => ({}));
@@ -498,6 +519,62 @@ $("list").onclick = (e) => {
 };
 $("q").addEventListener("input", render);
 
+// ── 로그인 화면 ──
+const avatar = (u, big) => u.img ? '<img src="' + esc(u.img) + '" alt="">' : '<span class="av">' + esc((u.name || "N").slice(0, 1)) + '</span>';
+function drawAcct() {
+  $("acct").innerHTML = SESSION ? avatar(SESSION) + '<span class="nm">' + esc(SESSION.name) + '</span>' : '<span class="av">N</span><span class="nm">로그인</span>';
+}
+function openAcct() {
+  $("acctBox").innerHTML = SESSION
+    ? '<div class="who">' + avatar(SESSION) + '<b>' + esc(SESSION.name) + '</b></div>' +
+      '<p class="sub">네이버로 로그인돼 있어요.<br>어느 기기에서 로그인해도 내 메모가 보여요.</p>' +
+      '<button class="btn-out naver" id="logout" style="background:#334155">로그아웃</button>'
+    : '<div class="who"><span class="av">N</span><b>네이버로 로그인</b></div>' +
+      '<p class="sub">로그인하면 다른 폰에서도 내 메모를 보고 고칠 수 있어요.<br>이 기기에서 쓴 메모는 내 계정으로 옮겨져요.</p>' +
+      '<button class="naver" id="login"><i>N</i> 네이버 아이디로 로그인</button>';
+  $("acctBox").innerHTML += '<button class="close" id="acctClose">닫기</button>';
+  $("acctModal").classList.add("on");
+  $("acctClose").onclick = () => $("acctModal").classList.remove("on");
+  if ($("login")) $("login").onclick = startLogin;
+  if ($("logout")) $("logout").onclick = logout;
+}
+$("acct").onclick = openAcct;
+$("acctModal").onclick = (e) => { if (e.target.id === "acctModal") $("acctModal").classList.remove("on"); };
+
+function startLogin() {
+  const state = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  sessionStorage.setItem("naver-state", state);
+  location.href = WORKER + "/auth/naver?state=" + state;
+}
+
+async function logout() {
+  SESSION = null;
+  localStorage.removeItem("memo-session");
+  localStorage.removeItem(CACHE);
+  // 계정 메모는 로그아웃하면 이 기기 목록에서 빠져요 (받은 메모 목록은 남아요)
+  for (const e of [...entries.values()]) if (e.kind === "mine") await forget(e.id);
+  location.reload();
+}
+
+// 네이버에서 돌아왔을 때 (?code=…&state=…)
+async function handleLoginReturn() {
+  const p = new URLSearchParams(location.search);
+  if (!p.has("code") && !p.has("error")) return;
+  history.replaceState(null, "", location.pathname);
+  const want = sessionStorage.getItem("naver-state");
+  sessionStorage.removeItem("naver-state");
+  if (p.has("error")) { toast("로그인을 취소했어요", true); return; }
+  if (!want || want !== p.get("state")) { toast("로그인 확인에 실패했어요. 다시 해 주세요", true); return; }
+  try {
+    const r = await api("POST", "/auth/naver/callback", { code: p.get("code"), state: p.get("state") });
+    SESSION = { token: r.token, name: r.user.name, img: r.user.img };
+    localStorage.setItem("memo-session", JSON.stringify(SESSION));
+    toast(r.moved ? "로그인했어요 · 메모 " + r.moved + "개를 내 계정으로 옮겼어요" : "로그인했어요");
+  } catch (e) {
+    toast(why(e), true);
+  }
+}
+
 // ── 시작 ──
 (async () => {
   try { (await MyList.all()).forEach((e) => entries.set(e.id, e)); } catch (e) {}
@@ -508,11 +585,15 @@ $("q").addEventListener("input", render);
     for (const m of old) if (!entries.has(m.id)) { await remember(m.id, "mine"); if (!memos.some((x) => x.id === m.id)) memos.push(m); }
     localStorage.removeItem("memo-cache-v2");
   } catch (e) {}
-  memos = memos.filter((m) => entries.has(m.id));
+  await handleLoginReturn();
+  if (SESSION) {
+    try { const u = await api("GET", "/auth/me"); SESSION.name = u.name; SESSION.img = u.img; localStorage.setItem("memo-session", JSON.stringify(SESSION)); }
+    catch (e) { if (e.status === 401) { SESSION = null; localStorage.removeItem("memo-session"); localStorage.removeItem(CACHE); memos = []; toast("로그인이 끝났어요. 다시 로그인해 주세요", true); } }
+  }
+  drawAcct();
   if (memos.length) render();
 
   const ids = [...entries.keys()];
-  if (!ids.length) { memos = []; saveCache(); render(); return; }
   try {
     const list = await api("POST", "/memos/get", { ids });
     const unsaved = memos.filter((m) => m.dirty);          // 저장 못 한 내 메모는 다시 올려요
